@@ -69,12 +69,14 @@ inputs:
   kit-version:
     description: |
       kit version to install. Accepts:
-        latest    resolve to the newest GitHub release tag, then install
+        latest    newest kit release by semver, pre-releases included
+                  (kit currently ships only pre-releases), then install
+        latest-stable  newest non-pre-release kit release
         vX.Y.Z   any concrete tag (prebuilt asset if available, else go install)
         main      install from HEAD via `go install hop.top/kit/cmd/kit@main`
         preinstalled  install nothing; use the kit an earlier step put on PATH
                   (e.g. the build that also serves `grade` in the same job)
-      Defaults to `latest` — pinned tag, reproducible run logs.
+      Defaults to `latest`; the resolved tag is printed in the run log.
     required: false
     default: 'latest'
 

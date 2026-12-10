@@ -43,6 +43,23 @@ The Action fails the job when the aggregate exit code is in `fail-on` (default `
 
 See [`action.yml`](action.yml). Defaults are tuned for the common case (PR gate with a sticky comment, no badge commit). For a push-only badge regeneration workflow, set `pr-comment: false` and `commit-badge: true`.
 
+### kit version
+
+`kit-version` picks the kit the Action installs:
+
+| Value | Resolves to |
+|-------|-------------|
+| `latest` (default) | newest kit release by semver, pre-releases included (`alpha` < `beta` < `rc` < stable); drafts ignored |
+| `latest-stable` | newest release that is not a pre-release |
+| `vX.Y.Z[-pre]` | that exact release |
+| `main` | `go install hop.top/kit/cmd/kit@main` |
+| `preinstalled` | nothing; uses the kit already on `PATH` |
+
+Prebuilt binaries come from the `kit/vX.Y.Z` releases of `hop-top/poly-kit`.
+When no asset matches the runner, the Action falls back to
+`go install hop.top/kit/cmd/kit@vX.Y.Z`. The resolved tag is printed in the
+run log; pin a `vX.Y.Z` for reproducible runs.
+
 ## Badge
 
 After the Action runs at least once on your default branch with `commit-badge: true`, add this to your README:

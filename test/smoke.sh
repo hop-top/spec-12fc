@@ -184,6 +184,59 @@ rc=$?
 set -e
 assert_eq "$rc" "3" "preinstalled without kit exit"
 
+# --- install-kit: `latest` resolves to the newest release incl. pre-releases ---
+step "install-kit: latest includes pre-releases"
+install_latest() {
+  # $1 = kit-version input, $2 = release fixture; prints tag used for download
+  local tmp; tmp=$(mktemp -d)
+  mkdir -p "$tmp/bin" "$tmp/action"
+  cp "$root/test/stubs/gh" "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
+  printf '%s' "$2" >"$tmp/releases.json"
+  : >"$tmp/gh_path"; : >"$tmp/dl.log"
+  set +e
+  PATH="$tmp/bin:$PATH" GH_STUB_RELEASES="$tmp/releases.json" GH_STUB_LOG="$tmp/dl.log" \
+    INPUT_KIT_VERSION="$1" GITHUB_ACTION_PATH="$tmp/action" GITHUB_PATH="$tmp/gh_path" \
+    bash "$root/scripts/install-kit.sh" >"$tmp/stdout" 2>&1
+  install_rc=$?
+  set -e
+  install_tag=$(cut -d' ' -f1 "$tmp/dl.log" | head -1)
+  install_asset=$(cut -d' ' -f2 "$tmp/dl.log" | head -1)
+  install_out=$(cat "$tmp/stdout")
+  rm -rf "$tmp"
+}
+
+# Mixed families, drafts-free list, stale stable-looking alpha, interleaved order.
+releases='[
+ {"tagName":"kit-ts/v9.9.9","isPrerelease":false},
+ {"tagName":"kit/v0.5.0-alpha.1","isPrerelease":true},
+ {"tagName":"kit/v0.5.0-beta.9","isPrerelease":true},
+ {"tagName":"kit/v0.5.0-beta.21","isPrerelease":true},
+ {"tagName":"kit/v0.5.0-beta.3","isPrerelease":true},
+ {"tagName":"kit/v0.4.9","isPrerelease":false}
+]'
+install_latest latest "$releases"
+assert_eq "$install_rc" "0" "latest exit"
+assert_eq "$install_tag" "kit/v0.5.0-beta.21" "latest picks newest pre-release by semver"
+case "$install_asset" in kit_*_*.tar.gz|kit_*_*.zip) ok "asset has no version in name ($install_asset)" ;;
+  *) fail "unexpected asset name '$install_asset'" ;; esac
+
+install_latest latest-stable "$releases"
+assert_eq "$install_tag" "kit/v0.4.9" "latest-stable skips pre-releases"
+
+# stable release outranks its own pre-releases; rc outranks beta
+install_latest latest '[{"tagName":"kit/v1.0.0-rc.1","isPrerelease":true},{"tagName":"kit/v1.0.0","isPrerelease":false},{"tagName":"kit/v1.0.0-beta.5","isPrerelease":true}]'
+assert_eq "$install_tag" "kit/v1.0.0" "stable outranks its pre-releases"
+install_latest latest '[{"tagName":"kit/v1.0.0-beta.5","isPrerelease":true},{"tagName":"kit/v1.0.0-rc.1","isPrerelease":true},{"tagName":"kit/v1.0.0-alpha.9","isPrerelease":true}]'
+assert_eq "$install_tag" "kit/v1.0.0-rc.1" "rc outranks beta and alpha"
+
+# explicit tag maps to the kit/ release tag
+install_latest v0.5.0-beta.20 "$releases"
+assert_eq "$install_tag" "kit/v0.5.0-beta.20" "explicit vX tag maps to kit/vX release"
+
+# nothing matching: clear error, exit 4
+install_latest latest '[{"tagName":"kit-ts/v1.0.0","isPrerelease":false}]'
+assert_eq "$install_rc" "4" "no kit release exit"
+
 printf "\n\033[1m── summary ──\033[0m\n"
 printf "  pass: \033[1;32m%d\033[0m\n" "$pass_count"
 printf "  fail: \033[1;31m%d\033[0m\n" "$fail_count"
